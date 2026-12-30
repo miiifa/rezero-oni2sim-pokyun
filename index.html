@@ -195,8 +195,8 @@ const Sound = {
     this.master = this.ctx.createGain();
     this.master.gain.value = this.volume;
     // 軽い残響っぽさ: フィードバックディレイ
-    const delay = this.ctx.createDelay(0.5); delay.delayTime.value = 0.09;
-    const fb = this.ctx.createGain(); fb.gain.value = 0.25;
+    const delay = this.ctx.createDelay(0.5); delay.delayTime.value = 0.5;
+    const fb = this.ctx.createGain(); fb.gain.value = 0.18;
     const wet = this.ctx.createGain(); wet.gain.value = 0.18;
     this.master.connect(this.ctx.destination);
     this.master.connect(delay); delay.connect(fb); fb.connect(delay);
@@ -209,7 +209,7 @@ const Sound = {
     this.init();
     if (!this.ctx) return;
     const v = Object.assign({pitch:1, repeat:1, long:1}, variant || {});
-    for (let i=0;i<v.repeat;i++) this._one(v, i*0.28);
+    for (let i=0;i<v.repeat;i++) this._one(v, i*0.55);
   },
   _one(v, offset){
     const ctx = this.ctx, t0 = ctx.currentTime + offset;
@@ -217,24 +217,18 @@ const Sound = {
     const bp = ctx.createBiquadFilter(); bp.type = "bandpass";
     bp.frequency.value = 2400*v.pitch; bp.Q.value = 0.7; bp.connect(out);
 
-    // 「ポ」: 短い打撃ブリップ（低めから急降下）
-    const po = ctx.createOscillator(); po.type = "sine";
-    po.frequency.setValueAtTime(400*v.pitch, t0);
-    po.frequency.exponentialRampToValueAtTime(150*v.pitch, t0+0.045);
-    const poG = ctx.createGain();
-    poG.gain.setValueAtTime(0.0001, t0);
-    poG.gain.exponentialRampToValueAtTime(0.55, t0+0.012);
-    poG.gain.exponentialRampToValueAtTime(0.0001, t0+0.09);
-    po.connect(poG); poG.connect(bp); po.start(t0); po.stop(t0+0.1);
-
-    // 「キューン」: 高音が滑って上がり、わずかに揺れて減衰
-    const dur = 0.42*v.long;
+    // 参照音源の実測ピッチ軌道をもとに再生成（音源自体は使わない）:
+    // 700Hz付近で始まり一度350Hzへ落ち、2150Hzまで跳ね上がってから
+    // 約0.7秒かけて230Hz付近まで滑り落ちる。後半に薄いエコーが付く。
+    const dur = 0.95*v.long;
     [1, 2.01, 3.02].forEach((mult, idx)=>{
       const o = ctx.createOscillator(); o.type = idx===0 ? "triangle" : "sine";
-      const f0 = 650*v.pitch*mult, f1 = 1750*v.pitch*mult;
-      o.frequency.setValueAtTime(f0, t0+0.035);
-      o.frequency.exponentialRampToValueAtTime(f1, t0+0.035+dur*0.3);
-      o.frequency.exponentialRampToValueAtTime(1400*v.pitch*mult, t0+0.035+dur);
+      const p = v.pitch*mult;
+      o.frequency.setValueAtTime(700*p, t0+0.02);
+      o.frequency.exponentialRampToValueAtTime(350*p, t0+0.13);
+      o.frequency.exponentialRampToValueAtTime(2150*p, t0+0.25);
+      o.frequency.exponentialRampToValueAtTime(1100*p, t0+0.45*v.long);
+      o.frequency.exponentialRampToValueAtTime(230*p, t0+dur);
       // ビブラート
       const lfo = ctx.createOscillator(); lfo.frequency.value = 26;
       const lfoG = ctx.createGain(); lfoG.gain.value = 28*mult;
