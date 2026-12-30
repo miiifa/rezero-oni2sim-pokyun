@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>鬼がかり2 実機運用シミュレーター（ぽキュン音付き・非公式）</title>
+<style>
+  :root{
+    --bg:#0b0e1a; --panel:#151a30; --panel2:#1c2342; --line:#2c3560;
+    --text:#eef1ff; --muted:#9aa6d8; --accent:#ff4d7e; --accent2:#37d5ff;
+    --gold:#ffd34d; --green:#4dff9d; --red:#ff5c5c;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; background:radial-gradient(1200px 600px at 50% -10%, #26306b 0%, var(--bg) 60%);
+    color:var(--text); font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+    padding:12px; max-width:860px; margin:0 auto;}
+  h1{font-size:1.25rem; margin:6px 0 2px; text-align:center; letter-spacing:.04em;}
+  h1 .pink{color:var(--accent);}
+  .sub{text-align:center; color:var(--muted); font-size:.8rem; margin-bottom:12px;}
+  .panel{background:linear-gradient(180deg,var(--panel2),var(--panel)); border:1px solid var(--line);
+    border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 6px 24px rgba(0,0,0,.35);}
+  .mode{text-align:center; font-size:1.5rem; font-weight:800; letter-spacing:.08em; margin:4px 0;}
+  .mode.rush{color:var(--accent); text-shadow:0 0 18px rgba(255,77,126,.8);}
+  .mode.bonus{color:var(--gold); text-shadow:0 0 18px rgba(255,211,77,.8);}
+  .big{text-align:center; font-size:2.2rem; font-weight:800; margin:2px 0;}
+  .big small{font-size:.9rem; color:var(--muted); font-weight:600;}
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin-top:10px;}
+  .stat{background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:12px; padding:8px 10px;}
+  .stat .k{font-size:.7rem; color:var(--muted);}
+  .stat .v{font-size:1.05rem; font-weight:700;}
+  .plus{color:var(--green);} .minus{color:var(--red);}
+  .row{display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:12px;}
+  button{appearance:none; border:1px solid var(--line); background:#232b52; color:var(--text);
+    border-radius:12px; padding:12px 16px; font-size:1rem; font-weight:700; cursor:pointer; min-height:48px;}
+  button:active{transform:scale(.97);}
+  button:disabled{opacity:.35; cursor:default;}
+  button.primary{background:linear-gradient(180deg,#ff6b96,#e8305f); border-color:#ff8fab; color:#fff;}
+  button.cyan{background:linear-gradient(180deg,#2bb8dd,#1283a8); border-color:#5fd8f5; color:#fff;}
+  button.gold{background:linear-gradient(180deg,#ffcf4d,#e8a400); border-color:#ffe08a; color:#3a2a00;}
+  #pushBtn{width:min(320px,90%); height:110px; border-radius:50%; font-size:1.8rem; letter-spacing:.1em;
+    box-shadow:0 0 34px rgba(255,211,77,.55), inset 0 -8px 18px rgba(0,0,0,.25); display:none; margin:8px auto;}
+  .flash{animation:flash .5s ease;}
+  @keyframes flash{0%{filter:brightness(2.2);}100%{filter:brightness(1);}}
+  #log{max-height:150px; overflow:auto; font-size:.82rem; line-height:1.55; color:var(--muted);}
+  #log b{color:var(--text);}
+  canvas{width:100%; height:180px; display:block; background:rgba(0,0,0,.25); border-radius:12px;}
+  .soundbar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:center;}
+  .soundbar label{font-size:.85rem; color:var(--muted); display:flex; align-items:center; gap:6px;}
+  input[type=range]{width:120px;}
+  details summary{cursor:pointer; font-weight:700; padding:4px 0;}
+  details{font-size:.86rem; line-height:1.7; color:#cfd7ff;}
+  .result{display:none;}
+  .result h2{text-align:center; margin:4px 0; color:var(--gold);}
+  .branch{border:1px dashed var(--accent2); border-radius:12px; padding:10px; margin-top:10px; font-size:.9rem;}
+  .note{font-size:.75rem; color:var(--muted); text-align:center;}
+  @media (max-width:520px){ .big{font-size:1.8rem;} button{padding:12px 12px; flex:1 1 auto;} }
+</style>
+</head>
+<body>
+<h1>eRe:ゼロ <span class="pink">鬼がかり2</span> 実機運用シミュレーター</h1>
+<div class="sub">非公式ファンシミュレーター ／ 全イベントで「ぽキュン」合成音が鳴ります</div>
+
+<div class="panel soundbar">
+  <button id="soundToggle" class="cyan">🔊 音 ON</button>
+  <label>音量 <input type="range" id="volume" min="0" max="100" value="70"></label>
+  <button id="testSound" class="primary">ぽキュン試聴</button>
+</div>
+
+<div class="panel" id="mainPanel">
+  <div class="mode" id="modeLabel">朝イチ待機中</div>
+  <div class="big" id="diffLabel">0 <small>玉（差玉）</small></div>
+  <div style="text-align:center;color:var(--muted);font-size:.85rem" id="statusLine">
+    「朝イチ開始」で1日が始まります。今日の台の回転率（14〜18回転）は伏せ抽選です。
+  </div>
+  <button id="pushBtn" class="gold">PUSH!</button>
+  <div class="grid">
+    <div class="stat"><div class="k">通常回転数</div><div class="v" id="stNormal">0</div></div>
+    <div class="stat"><div class="k">現在のハマり</div><div class="v" id="stHamari">0</div></div>
+    <div class="stat"><div class="k">初当り / RUSH</div><div class="v" id="stHits">0 / 0</div></div>
+    <div class="stat"><div class="k">現在の連</div><div class="v" id="stChain">0</div></div>
+    <div class="stat"><div class="k">推定回転率</div><div class="v" id="stRate">—</div></div>
+    <div class="stat"><div class="k">閉店まで（通常）</div><div class="v" id="stClose">3,000</div></div>
+    <div class="stat"><div class="k">コンプリートまで</div><div class="v" id="stComplete">95,000</div></div>
+    <div class="stat"><div class="k">ST残り</div><div class="v" id="stST">—</div></div>
+  </div>
+  <div class="row" id="startRow">
+    <button id="startBtn" class="primary">🌅 朝イチ開始（実機運用）</button>
+    <button id="specialBtn" class="cyan">⚡ RUSH特化モード</button>
+  </div>
+  <div class="row" id="spinRow" style="display:none">
+    <button data-spin="1">1回転</button>
+    <button data-spin="10">10回転</button>
+    <button data-spin="100">100回転</button>
+    <button id="autoBtn" class="cyan">▶ オート</button>
+    <button id="quitBtn">やめて結果へ</button>
+  </div>
+  <div class="row" id="decisionRow" style="display:none">
+    <button id="continueBtn" class="primary">続ける</button>
+    <button id="stopBtn" class="gold">やめる（結果へ）</button>
+  </div>
+</div>
+
+<div class="panel result" id="resultPanel">
+  <h2>🏁 結果カード</h2>
+  <div class="big" id="resDiff">0 玉</div>
+  <div class="grid" id="resGrid"></div>
+  <div class="branch" id="branchBox" style="display:none"></div>
+  <div class="row">
+    <button id="againBtn" class="primary">もう1日打つ</button>
+    <button id="againSpecialBtn" class="cyan">RUSH特化でもう1回</button>
+  </div>
+</div>
+
+<div class="panel">
+  <div style="font-weight:700;margin-bottom:6px">スランプグラフ（差玉推移）</div>
+  <canvas id="graph" width="800" height="360"></canvas>
+</div>
+
+<div class="panel">
+  <div style="font-weight:700;margin-bottom:6px">履歴</div>
+  <div id="log"></div>
+</div>
+
+<div class="panel">
+  <details>
+    <summary>前提・スペック・出典</summary>
+    <ul>
+      <li>大当り確率：通常時 1/349.9、鬼がかりRUSH中 1/99.9。RUSHはST144回転、初当り時のRUSH突入は55%（攻略サイト掲載値）。</li>
+      <li>初当りの振り分け：3000個＋RUSH 10%／1500個＋RUSH 45%／1500個＋通常 45%。</li>
+      <li>RUSH中の振り分け：6000個 25%／1500個 55%／300個 6%／Re:Start（出玉なし・ST再セット）14%。</li>
+      <li>出玉は実獲得換算で加算します（6000個→5,600玉、3000個→2,800玉、1500個→1,400玉、300個→280玉）。</li>
+      <li>回転率は朝イチに14〜18回転の5段階を各20%で伏せ抽選し、結果で公開します。通常時の消費玉は「平均 250÷回転率、標準偏差7」の正規分布から引き、0未満は0に丸めます。推定回転率は 250×通常回転数÷消費玉累計 です。</li>
+      <li>閉店は通常時3,000回転（RUSH区間は数えません）。コンプリートは差玉の最下点から95,000玉到達で打ち止めです。</li>
+      <li>RUSH特化モードは、初当り1500個分（1,400玉）を1連目として計上し、ST144回転から開始します。144回転当選なしで終了します。</li>
+      <li>「あのまま続けてたら」分岐は、やめて終了した場合のみ1回表示します。やめた時点の状態から閉店（またはコンプリート）まで判断なしで自動シミュレーションした、もう1つの未来です。</li>
+      <li>音について：「ぽキュン」先バレ音は実機音源のコピーではなく、短い高音の電子音がピッチを滑らせて上がる特徴をもとに、WebAudioで合成・再生成した音です。音声ファイルは同梱していません。</li>
+      <li>出典（スペック数値）：P-WORLD、ちょんぼりすた、1geki 等の攻略・解説サイト掲載値（2026-12-23確認分を参照）。メーカー公式ページは直接確認できていないため、掲載値に基づく非公式シミュレーションです。確率は水増ししていません。</li>
+    </ul>
+  </details>
+  <div class="note">本ページは非公式のファンメイドであり、メーカー・版権元とは関係ありません。実機の挙動を完全再現するものではありません。</div>
+</div>
+
+<script>
+"use strict";
+/* ========= 抽選ロジック（純粋関数・テスト可能） ========= */
+const SPEC = {
+  pNormal: 1/349.9,
+  pRush: 1/99.9,
+  st: 144,
+  closeSpins: 3000,
+  completeBalls: 95000,
+  rates: [14,15,16,17,18],
+  rateNames: {14:"回収台",15:"マイナス台",16:"トントン台",17:"プラス台",18:"優良台"},
+  firstDist: [ // [確率, 表示個数, 実獲得玉, RUSH突入]
+    [0.10, 3000, 2800, true],
+    [0.45, 1500, 1400, true],
+    [0.45, 1500, 1400, false],
+  ],
+  rushDist: [ // [確率, 表示個数, 実獲得玉, 種別]
+    [0.25, 6000, 5600, "6000"],
+    [0.55, 1500, 1400, "1500"],
+    [0.06,  300,  280, "300"],
+    [0.14,    0,    0, "restart"],
+  ],
+};
+function pickDist(dist, r){
+  let acc = 0;
+  for (const row of dist){ acc += row[0]; if (r < acc) return row; }
+  return dist[dist.length-1];
+}
+function randNormal(mean, sd, rng){
+  // Box-Muller
+  let u = 0, v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return mean + sd * Math.sqrt(-2*Math.log(u)) * Math.cos(2*Math.PI*v);
+}
+function consumption(rate, rng){
+  return Math.max(0, Math.round(randNormal(250/rate, 7, rng)));
+}
+if (typeof module !== "undefined" && module.exports){
+  module.exports = { SPEC, pickDist, randNormal, consumption };
+}
+
+/* ========= ぽキュン音（WebAudio合成・再生成） ========= */
+/* 特徴: 短い「ポ」の打撃音のあと、高音が「キューン」とピッチを滑らせて
+   上がり、倍音を伴って減衰する先バレ電子音。実機音源は使わず合成のみ。 */
+const Sound = {
+  ctx: null, master: null, enabled: true, volume: 0.7,
+  init(){
+    if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.volume;
+    // 軽い残響っぽさ: フィードバックディレイ
+    const delay = this.ctx.createDelay(0.5); delay.delayTime.value = 0.09;
+    const fb = this.ctx.createGain(); fb.gain.value = 0.25;
+    const wet = this.ctx.createGain(); wet.gain.value = 0.18;
+    this.master.connect(this.ctx.destination);
+    this.master.connect(delay); delay.connect(fb); fb.connect(delay);
+    delay.connect(wet); wet.connect(this.ctx.destination);
+  },
+  setVolume(v){ this.volume = v; if (this.master) this.master.gain.value = v; },
+  /* variant: {pitch: 倍率, repeat: 回数, long: 伸ばし} */
+  pokyun(variant){
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    const v = Object.assign({pitch:1, repeat:1, long:1}, variant || {});
+    for (let i=0;i<v.repeat;i++) this._one(v, i*0.28);
+  },
+  _one(v, offset){
+    const ctx = this.ctx, t0 = ctx.currentTime + offset;
+    const out = ctx.createGain(); out.gain.value = 0.9; out.connect(this.master);
+    const bp = ctx.createBiquadFilter(); bp.type = "bandpass";
+    bp.frequency.value = 2400*v.pitch; bp.Q.value = 0.7; bp.connect(out);
+
+    // 「ポ」: 短い打撃ブリップ（低めから急降下）
+    const po = ctx.createOscillator(); po.type = "sine";
+    po.frequency.setValueAtTime(400*v.pitch, t0);
+    po.frequency.exponentialRampToValueAtTime(150*v.pitch, t0+0.045);
+    const poG = ctx.createGain();
+    poG.gain.setValueAtTime(0.0001, t0);
+    poG.gain.exponentialRampToValueAtTime(0.55, t0+0.012);
+    poG.gain.exponentialRampToValueAtTime(0.0001, t0+0.09);
+    po.connect(poG); poG.connect(bp); po.start(t0); po.stop(t0+0.1);
+
+    // 「キューン」: 高音が滑って上がり、わずかに揺れて減衰
+    const dur = 0.42*v.long;
+    [1, 2.01, 3.02].forEach((mult, idx)=>{
+      const o = ctx.createOscillator(); o.type = idx===0 ? "triangle" : "sine";
+      const f0 = 650*v.pitch*mult, f1 = 1750*v.pitch*mult;
+      o.frequency.setValueAtTime(f0, t0+0.035);
+      o.frequency.exponentialRampToValueAtTime(f1, t0+0.035+dur*0.3);
+      o.frequency.exponentialRampToValueAtTime(1400*v.pitch*mult, t0+0.035+dur);
+      // ビブラート
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 26;
+      const lfoG = ctx.createGain(); lfoG.gain.value = 28*mult;
+      lfo.connect(lfoG); lfoG.connect(o.frequency);
+      const g = ctx.createGain();
+      const peak = [0.5,0.16,0.05][idx];
+      g.gain.setValueAtTime(0.0001, t0+0.05);
+      g.gain.exponentialRampToValueAtTime(peak, t0+0.09);
+      g.gain.setValueAtTime(peak, t0+0.05+dur*0.5);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0+0.05+dur);
+      o.connect(g); g.connect(bp);
+      o.start(t0+0.05); o.stop(t0+0.06+dur);
+      lfo.start(t0+0.05); lfo.stop(t0+0.06+dur);
+    });
+  },
+  // イベント別変奏
+  hit(){ this.pokyun({pitch:1}); },
+  push(){ this.pokyun({pitch:1.12}); },
+  rushIn(){ this.pokyun({pitch:1.25, repeat:2}); },
+  rushHit(){ this.pokyun({pitch:1.06}); },
+  big6000(){ this.pokyun({pitch:1.4, repeat:3, long:1.5}); },
+  restart(){ this.pokyun({pitch:0.9, long:0.8}); },
+  single(){ this.pokyun({pitch:0.82, long:0.8}); },
+  result(){ this.pokyun({pitch:1.18, repeat:2, long:1.3}); },
+  decision(){ this.pokyun({pitch:0.95}); },
+  test(){ this.pokyun({pitch:1}); },
+};
+
+/* ========= ゲーム状態 ========= */
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString("ja-JP");
+let S = null;       // 状態
+let autoTimer = null;
+
+function newState(special){
+  return {
+    special: !!special,
+    mode: "normal",           // normal | bonus | rush | decision | result
+    rate: SPEC.rates[Math.floor(Math.random()*5)],
+    diff: 0, minDiff: 0, maxDiff: 0,
+    normalSpins: 0, consumed: 0, hamari: 0, maxHamari: 0,
+    firstHits: 0, rushCount: 0, chain: 0, maxChain: 0,
+    count6000: 0, stLeft: 0, branchShown: false,
+    history: [0],
+  };
+}
+function log(html){
+  const el = $("log");
+  el.innerHTML = "<div>" + html + "</div>" + el.innerHTML;
+}
+function record(){
+  S.minDiff = Math.min(S.minDiff, S.diff);
+  S.maxDiff = Math.max(S.maxDiff, S.diff);
+  S.history.push(S.diff);
+  if (S.history.length > 4000) S.history = S.history.filter((_,i)=>i%2===0);
+}
+function isComplete(){ return S.diff - S.minDiff >= SPEC.completeBalls; }
+function isClosed(){ return !S.special && S.normalSpins >= SPEC.closeSpins; }
+
+function render(){
+  const modeEl = $("modeLabel");
+  const labels = {
+    normal: S.special ? "RUSH特化" : "通常時",
+    bonus: "BONUSジャッジ",
+    rush: "🔥 鬼がかりRUSH 🔥",
+    decision: "RUSH終了 — 判断",
+    result: "終了",
+  };
+  modeEl.textContent = labels[S.mode] || S.mode;
+  modeEl.className = "mode" + (S.mode==="rush" ? " rush" : S.mode==="bonus" ? " bonus" : "");
+  $("diffLabel").innerHTML =
+    '<span class="' + (S.diff>=0?"plus":"minus") + '">' + (S.diff>0?"+":"") + fmt(S.diff) + '</span> <small>玉（差玉）</small>';
+  $("stNormal").textContent = fmt(S.normalSpins);
+  $("stHamari").textContent = fmt(S.hamari);
+  $("stHits").textContent = S.firstHits + " / " + S.rushCount;
+  $("stChain").textContent = S.chain + " 連";
+  $("stRate").textContent = (!S.special && S.consumed>0)
+    ? (250*S.normalSpins/S.consumed).toFixed(1) + " 回転" : "—";
+  $("stClose").textContent = S.special ? "—" : fmt(Math.max(0, SPEC.closeSpins - S.normalSpins));
+  $("stComplete").textContent = fmt(Math.max(0, SPEC.completeBalls - (S.diff - S.minDiff)));
+  $("stST").textContent = S.mode==="rush" ? S.stLeft + " / " + SPEC.st : "—";
+  $("pushBtn").style.display = S.mode==="bonus" ? "block" : "none";
+  $("spinRow").style.display = (S.mode==="normal" || S.mode==="rush") ? "flex" : "none";
+  $("decisionRow").style.display = S.mode==="decision" ? "flex" : "none";
+  $("startRow").style.display = "none";
+  drawGraph();
+}
+function drawGraph(){
+  const c = $("graph"), ctx = c.getContext("2d");
+  const W = c.width, H = c.height;
+  ctx.clearRect(0,0,W,H);
+  if (!S || S.history.length < 2) return;
+  const min = Math.min(0, ...S.history), max = Math.max(0, ...S.history);
+  const range = (max-min) || 1;
+  const y = v => H - 14 - (v-min)/range*(H-28);
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0,y(0)); ctx.lineTo(W,y(0)); ctx.stroke();
+  ctx.strokeStyle = "#37d5ff"; ctx.lineWidth = 2.5; ctx.beginPath();
+  S.history.forEach((v,i)=>{
+    const x = i/(S.history.length-1)*W;
+    i===0 ? ctx.moveTo(x,y(v)) : ctx.lineTo(x,y(v));
+  });
+  ctx.stroke();
+  ctx.fillStyle = "#9aa6d8"; ctx.font = "20px sans-serif";
+  ctx.fillText("最高 " + fmt(max) + "玉", 10, 24);
+  ctx.fillText("最低 " + fmt(min) + "玉", 10, H-10);
+}
+function flash(){
+  const p = $("mainPanel");
+  p.classList.remove("flash"); void p.offsetWidth; p.classList.add("flash");
+}
+
+/* ========= 進行 ========= */
+function start(special){
+  stopAuto();
+  S = newState(special);
+  $("resultPanel").style.display = "none";
+  $("log").innerHTML = "";
+  if (special){
+    S.diff += 1400; S.chain = 1; S.maxChain = 1; S.firstHits = 1; S.rushCount = 1;
+    S.mode = "rush"; S.stLeft = SPEC.st;
+    record();
+    log("<b>RUSH特化モード開始</b>：初当り1500個分（+1,400玉）を1連目として計上し、ST144回転からスタート。");
+    $("statusLine").textContent = "ST144回転以内に当てれば継続。駆け抜けで終了です。";
+    Sound.rushIn(); flash();
+  } else {
+    log("<b>朝イチ開始</b>：今日の台の回転率は伏せ（14〜18回転・5段階）。通常時 1/349.9。");
+    $("statusLine").textContent = "回転を進めてください。初当りでBONUSジャッジ（PUSH）に入ります。";
+  }
+  render();
+}
+
+function spinNormalOnce(){
+  const cost = consumption(S.rate, Math.random);
+  S.consumed += cost; S.diff -= cost;
+  S.normalSpins++; S.hamari++;
+  S.maxHamari = Math.max(S.maxHamari, S.hamari);
+  record();
+  if (Math.random() < SPEC.pNormal){
+    S.firstHits++; S.chain = 0;
+    S.mode = "bonus";
+    log("<b>初当り！</b> 通常" + fmt(S.normalSpins) + "回転目（ハマり" + fmt(S.hamari) + "）。BONUSジャッジでPUSH！");
+    $("statusLine").textContent = "BONUSジャッジ！ PUSHボタンで振り分け抽選（RUSH突入55%）。";
+    Sound.hit(); flash();
+    return "hit";
+  }
+  if (isClosed()){ finish("閉店（通常3,000回転）"); return "end"; }
+  return null;
+}
+function spinRushOnce(){
+  S.stLeft--;
+  if (Math.random() < SPEC.pRush){
+    const row = pickDist(SPEC.rushDist, Math.random);
+    const kind = row[3];
+    S.chain++; S.maxChain = Math.max(S.maxChain, S.chain);
+    S.diff += row[2]; record();
+    if (kind === "6000"){
+      S.count6000++;
+      log("<b>6000個！！</b> +" + fmt(row[2]) + "玉（" + S.chain + "連目）。ST再セット。");
+      $("statusLine").textContent = "6000個！ ST144回転に再セット。";
+      Sound.big6000();
+    } else if (kind === "restart"){
+      log("<b>Re:Start</b>（" + S.chain + "連目）。出玉なし、ST再セット。");
+      $("statusLine").textContent = "Re:Start！ ST144回転に再セット。";
+      Sound.restart();
+    } else {
+      log("<b>RUSH中当選 " + row[1] + "個</b> +" + fmt(row[2]) + "玉（" + S.chain + "連目）。ST再セット。");
+      $("statusLine").textContent = row[1] + "個！ ST144回転に再セット。";
+      Sound.rushHit();
+    }
+    flash();
+    S.stLeft = SPEC.st;
+    if (isComplete()){ finish("コンプリート達成"); return "end"; }
+    return "hit";
+  }
+  if (S.stLeft <= 0){
+    if (S.special){ finish("RUSH駆け抜け"); return "end"; }
+    S.mode = "decision";
+    log("<b>RUSH終了</b>（" + S.chain + "連）。続けるか、やめるか判断してください。");
+    $("statusLine").textContent = "RUSH終了。差玉 " + fmt(S.diff) + "玉。続けますか？";
+    Sound.decision();
+    return "decision";
+  }
+  return null;
+}
+function spin(n){
+  if (!S || (S.mode!=="normal" && S.mode!=="rush")) return;
+  for (let i=0;i<n;i++){
+    const r = S.mode==="normal" ? spinNormalOnce() : spinRushOnce();
+    if (r) break; // 当り・判断・終了で止める
+  }
+  render();
+}
+function pushBonus(){
+  if (!S || S.mode!=="bonus") return;
+  Sound.push(); flash();
+  const row = pickDist(SPEC.firstDist, Math.random);
+  S.chain = 1; S.maxChain = Math.max(S.maxChain, 1);
+  S.diff += row[2]; record();
+  S.hamari = 0;
+  if (row[3]){
+    S.rushCount++;
+    S.mode = "rush"; S.stLeft = SPEC.st;
+    log("<b>" + row[1] + "個＋鬼がかりRUSH突入！</b> +" + fmt(row[2]) + "玉。ST144回転スタート。");
+    $("statusLine").textContent = "鬼がかりRUSH突入！ ST144回転、1/99.9。";
+    setTimeout(()=>Sound.rushIn(), 350);
+  } else {
+    log("<b>" + row[1] + "個＋通常（単発）</b> +" + fmt(row[2]) + "玉。通常時に戻ります。");
+    $("statusLine").textContent = "単発…通常時に戻ります。";
+    setTimeout(()=>Sound.single(), 350);
+    S.mode = "normal";
+    if (isComplete()){ finish("コンプリート達成"); render(); return; }
+    if (isClosed()){ finish("閉店（通常3,000回転）"); render(); return; }
+  }
+  if (isComplete()) finish("コンプリート達成");
+  render();
+}
+function continuePlay(){
+  S.mode = "normal"; S.chain = 0; S.hamari = 0;
+  log("続行を選択。通常時へ。");
+  $("statusLine").textContent = "通常時。回転を進めてください。";
+  if (isClosed()){ finish("閉店（通常3,000回転）"); }
+  render();
+}
+
+/* 「あのまま続けてたら」分岐: やめた時点の状態から閉店/コンプリートまで自動 */
+function simulateBranch(){
+  const b = {
+    rate: S.rate, diff: S.diff, minDiff: S.minDiff,
+    normalSpins: S.normalSpins, consumed: S.consumed,
+  };
+  let guard = 0;
+  while (b.normalSpins < SPEC.closeSpins && guard++ < 200000){
+    // 通常時
+    let hit = false;
+    while (b.normalSpins < SPEC.closeSpins){
+      const cost = consumption(b.rate, Math.random);
+      b.consumed += cost; b.diff -= cost; b.normalSpins++;
+      b.minDiff = Math.min(b.minDiff, b.diff);
+      if (Math.random() < SPEC.pNormal){ hit = true; break; }
+    }
+    if (!hit) break;
+    const first = pickDist(SPEC.firstDist, Math.random);
+    b.diff += first[2];
+    if (b.diff - b.minDiff >= SPEC.completeBalls) break;
+    if (first[3]){ // RUSH
+      let st = SPEC.st;
+      while (st > 0){
+        st--;
+        if (Math.random() < SPEC.pRush){
+          const row = pickDist(SPEC.rushDist, Math.random);
+          b.diff += row[2]; st = SPEC.st;
+          if (b.diff - b.minDiff >= SPEC.completeBalls) break;
+        }
+      }
+      if (b.diff - b.minDiff >= SPEC.completeBalls) break;
+    }
+  }
+  return b;
+}
+
+function finish(reason, quit){
+  stopAuto();
+  S.mode = "result";
+  log("<b>終了</b>：" + reason + "。最終差玉 " + fmt(S.diff) + "玉。");
+  $("statusLine").textContent = reason + "で終了しました。";
+  Sound.result(); flash();
+  // 結果カード
+  $("resDiff").innerHTML = '<span class="' + (S.diff>=0?"plus":"minus") + '">' +
+    (S.diff>0?"+":"") + fmt(S.diff) + '</span> 玉';
+  const yen = S.diff * 4;
+  const items = [
+    ["収支（等価換算）", (yen>0?"+":"") + fmt(yen) + " 円"],
+    ["終了理由", reason],
+    ["最大連", S.maxChain + " 連"],
+    ["6000個 回数", S.count6000 + " 回"],
+    ["初当り回数", S.firstHits + " 回"],
+    ["RUSH回数", S.rushCount + " 回"],
+    ["通常総回転数", fmt(S.normalSpins) + " 回転"],
+    ["最大ハマり", fmt(S.maxHamari) + " 回転"],
+    ["最高差玉", fmt(S.maxDiff) + " 玉"],
+    ["回転率（公開）", S.special ? "特化モードのためなし"
+      : S.rate + "回転（" + SPEC.rateNames[S.rate] + "）"],
+  ];
+  $("resGrid").innerHTML = items.map(([k,v]) =>
+    '<div class="stat"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join("");
+  // 分岐（やめて終了時のみ・1回だけ）
+  const box = $("branchBox");
+  if (quit && !S.special && !S.branchShown){
+    S.branchShown = true;
+    const b = simulateBranch();
+    box.style.display = "block";
+    box.innerHTML = "<b>あのまま続けてたら…</b><br>閉店（通常3,000回転）まで打ち続けた場合の、もう1つの未来：" +
+      "最終差玉 <b>" + (b.diff>0?"+":"") + fmt(b.diff) + "玉</b>（収支 " +
+      (b.diff*4>0?"+":"") + fmt(b.diff*4) + "円）。" +
+      "<br><span style='color:var(--muted);font-size:.8rem'>※新たに抽選した未来であり、決まっていた未来ではありません。</span>";
+  } else {
+    box.style.display = "none";
+  }
+  $("resultPanel").style.display = "block";
+  $("resultPanel").scrollIntoView({behavior:"smooth", block:"nearest"});
+  render();
+}
+
+/* ========= オート ========= */
+function stopAuto(){
+  if (autoTimer){ clearInterval(autoTimer); autoTimer = null; $("autoBtn").textContent = "▶ オート"; }
+}
+function toggleAuto(){
+  if (autoTimer){ stopAuto(); return; }
+  $("autoBtn").textContent = "⏸ オート停止";
+  autoTimer = setInterval(()=>{
+    if (!S || (S.mode!=="normal" && S.mode!=="rush")){ stopAuto(); return; }
+    spin(S.mode==="rush" ? 3 : 10);
+    if (S.mode!=="normal" && S.mode!=="rush") stopAuto();
+  }, 120);
+}
+
+/* ========= イベント配線 ========= */
+document.addEventListener("pointerdown", ()=>Sound.init(), {once:true});
+$("startBtn").addEventListener("click", ()=>start(false));
+$("specialBtn").addEventListener("click", ()=>start(true));
+$("againBtn").addEventListener("click", ()=>start(false));
+$("againSpecialBtn").addEventListener("click", ()=>start(true));
+$("pushBtn").addEventListener("click", pushBonus);
+$("continueBtn").addEventListener("click", continuePlay);
+$("stopBtn").addEventListener("click", ()=>finish("やめ（自分の判断）", true));
+$("quitBtn").addEventListener("click", ()=>{
+  if (S && S.special) finish("やめ（自分の判断）", false);
+  else finish("やめ（自分の判断）", true);
+});
+$("autoBtn").addEventListener("click", toggleAuto);
+document.querySelectorAll("[data-spin]").forEach(btn=>{
+  btn.addEventListener("click", ()=>spin(parseInt(btn.dataset.spin,10)));
+});
+$("soundToggle").addEventListener("click", ()=>{
+  Sound.enabled = !Sound.enabled;
+  $("soundToggle").textContent = Sound.enabled ? "🔊 音 ON" : "🔇 音 OFF";
+  if (Sound.enabled) Sound.test();
+});
+$("volume").addEventListener("input", e=>Sound.setVolume(e.target.value/100));
+$("testSound").addEventListener("click", ()=>{ Sound.init(); Sound.test(); });
+Sound.setVolume(0.7);
+</script>
+</body>
+</html>
